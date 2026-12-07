@@ -11,10 +11,14 @@ import { RUN_IMAGES } from '../winforms/images'
 import { PORT_LABELS, portLabels } from '../scene/wiring'
 import MessageBoxDialog from '../winforms/MessageBoxDialog.vue'
 import type { RunSession } from './session'
+import { isDanglingEvent } from '../designer/code'
 
-const props = defineProps<{ session: RunSession }>()
+/** fixes：报错下面显示"一键改正"按钮（实验页能改代码；老师评阅页不显示） */
+const props = defineProps<{ session: RunSession; fixes?: boolean }>()
 const emit = defineEmits<{
   diagnostic: [file: string, line: number, column: number]
+  /** 删掉 Designer.cs 里那一行事件绑定（处理方法已经删了） */
+  unbindEvent: [file: string, line: number]
 }>()
 
 const state = props.session.state
@@ -128,6 +132,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       >
         {{ d.file }}({{ d.line }},{{ d.column }}) {{ d.code }}：{{ d.message }}
         <div v-if="d.hint" class="hint">提示：{{ d.hint }}</div>
+        <NButton v-if="fixes && isDanglingEvent(d)" size="tiny" class="fix" @click.stop="emit('unbindEvent', d.file, d.line)">删掉这条事件绑定</NButton>
       </div>
       <pre
         v-for="(e, i) in state.errors"
@@ -323,6 +328,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .hint {
   color: #2563eb;
   padding-left: 1em;
+}
+
+.fix {
+  margin: 2px 0 2px 1em;
 }
 
 .console {

@@ -192,6 +192,22 @@ test('编译错误：书上常见的 True 大写给出中文提示', async () =>
   expect(error?.hint).toContain('小写')
 }, 30000)
 
+test('编译错误：删掉了事件处理方法，Designer.cs 里还绑着它，提示去设计器里清掉', async () => {
+  const dir = resolve(ROOT, '.runs/test-dangling-event')
+  const sample = resolve(ROOT, 'samples/p2-t1-LED显示屏')
+  for (const name of ['Program.cs', 'Form1.Designer.cs']) await Bun.write(`${dir}/${name}`, Bun.file(`${sample}/${name}`))
+  const form1 = await Bun.file(`${sample}/Form1.cs`).text()
+  await Bun.write(`${dir}/Form1.cs`, form1.replace('private void btn_Open_Click(', 'private void btn_Open_Click_Renamed('))
+
+  runner = await Runner.start(dir)
+  const compiled = await runner.waitFor('compiled')
+  expect(compiled.ok).toBe(false)
+  const error = compiled.diagnostics.find((d) => d.code === 'CS1061')
+  expect(error?.file).toBe('Form1.Designer.cs')
+  expect(error?.hint).toContain('btn_Open_Click')
+  expect(error?.hint).toContain('事件')
+}, 30000)
+
 test('项目2 任务2：温度读数来自实训台，滑块变化后再次获取得到新值', async () => {
   const { runner, id } = await startSample('p2-t2-模拟量采集')
   const port = id('com_port')

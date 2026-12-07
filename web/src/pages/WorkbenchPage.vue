@@ -22,6 +22,7 @@ import {
 import type { Assignment, Diagnostic, Review, SourceFile, Submission } from '@iot/shared'
 import FormDesigner from '../designer/FormDesigner.vue'
 import { createDesignerHistory } from '../designer/history'
+import { removeEventBinding } from '../designer/code'
 import { gallery, loadGallery, projectResources, resourcePrefix, resourcesFile, RESOURCES_FILE } from '../designer/resources'
 import ResourcesDialog from '../designer/ResourcesDialog.vue'
 import {
@@ -488,6 +489,18 @@ async function showDiagnostic(file: string, line: number, column: number) {
   editorRef.value?.reveal(file, line, column)
 }
 
+/** 删掉了事件处理方法，Designer.cs 里还绑着它（CS1061）：去掉那一行绑定，和在设计器事件页清空一样能撤销 */
+function unbindEvent(file: string, line: number) {
+  const result = removeEventBinding(fileText(file), line)
+  if (!result) {
+    void showDiagnostic(file, line, 1)
+    return
+  }
+  designerHistory.record(file, { designerBefore: fileText(file), designerAfter: result.text })
+  updateFile(file, result.text)
+  message.success(`已删掉 ${result.handler} 的绑定`)
+}
+
 // ---------- 导出：照真机版类库编译，EXE 在机房电脑上双击运行，VS 工程用机房的 VS 2012 打开 ----------
 const exporting = ref(false)
 /** 导出时的编译报错（照真机版类库编译，和平台上运行时可能不同） */
@@ -790,7 +803,7 @@ onBeforeUnmount(() => clearTimeout(rerunTimer))
       <button class="run-toggle" :title="runCollapsed ? '展开运行区' : '收起运行区（左边的代码和设计器占满宽度，运行时自动展开）'" @click="toggleRunArea()">
         {{ runCollapsed ? '展开运行区' : '收起运行区' }}
       </button>
-      <RunArea v-show="!runCollapsed" :session="session" @diagnostic="showDiagnostic" />
+      <RunArea v-show="!runCollapsed" :session="session" :fixes="!viewing" @diagnostic="showDiagnostic" @unbind-event="unbindEvent" />
     </main>
   </div>
 </template>

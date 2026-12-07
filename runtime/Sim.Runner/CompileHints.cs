@@ -24,9 +24,22 @@ internal static class CompileHints
             ("CS1002", _) => "C# 每条语句末尾要有英文分号 ;",
             ("CS1056", _) or ("CS1525", _) when source.Length == 1 && source[0] > 127 => "这里出现了中文标点，C# 代码里的符号要用英文半角。",
             ("CS0029", _) => "等号两边的类型不一致。如果要把文本框里的文字变成数字，可以用 int.Parse(...) 或 Convert.ToInt32(...)。",
+            ("CS1061", _) when IsEventBinding(diagnostic) =>
+                $"窗体设计器里还绑着事件处理方法“{source}”，但代码里已经没有这个方法了（比如把 Click 误点成了 DoubleClick，又删掉了生成的方法）。" +
+                "在设计器里选中这个控件，到属性栏的“⚡ 事件”页把方法名清空（或者删掉 Designer.cs 里的这一行）；这个事件还要用的话，就在代码里把方法加回来。",
             ("CS8026", _) => Vs2012(diagnostic),
             _ => null,
         };
+    }
+
+    /// <summary>报错的名字是 Designer.cs 里事件绑定 this.x.Event += new EventHandler(this.方法) 中的方法</summary>
+    private static bool IsEventBinding(Diagnostic diagnostic)
+    {
+        var path = diagnostic.Location.SourceTree?.FilePath ?? "";
+        if (!path.EndsWith(".Designer.cs")) return false;
+        var node = diagnostic.Location.SourceTree!.GetRoot().FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true);
+        return node.FirstAncestorOrSelf<Microsoft.CodeAnalysis.CSharp.Syntax.AssignmentExpressionSyntax>() is { } assignment
+            && assignment.IsKind(Microsoft.CodeAnalysis.CSharp.SyntaxKind.AddAssignmentExpression);
     }
 
     /// <summary>导出工程时照机房的 VS 2012 只能用 C# 5，新版 C# 的写法（报错里给出功能名）说明怎么改</summary>

@@ -1,7 +1,7 @@
 /// <reference types="bun" />
 import { expect, test } from 'bun:test'
 import { resolve } from 'node:path'
-import { ensureHandler } from './code'
+import { ensureHandler, isDanglingEvent, removeEventBinding } from './code'
 
 const FORM1 = resolve(import.meta.dir, '../../../samples/p2-t1-LED显示屏/Form1.cs')
 
@@ -34,4 +34,16 @@ test('字符串和注释里的大括号不影响查找类的结尾', () => {
   const code = 'class F\n{\n    string s = "}{";\n    // }\n    char c = \'}\';\n}\n'
   const { code: next } = ensureHandler(code, 'F', 'F_Load', 'EventArgs')
   expect(next.endsWith("    char c = '}';\n\n    private void F_Load(object sender, EventArgs e)\n    {\n        \n    }\n}\n")).toBe(true)
+})
+
+test('删掉事件绑定：只删指定的那一行，不是事件绑定的行不动', () => {
+  const designer = ['            this.btnOk.Text = "确定";', '            this.btnOk.DoubleClick += new System.EventHandler(this.btnOk_DoubleClick);\r', '            // 注释'].join('\n')
+  expect(removeEventBinding(designer, 2)).toEqual({
+    text: ['            this.btnOk.Text = "确定";', '            // 注释'].join('\n'),
+    handler: 'btnOk_DoubleClick',
+  })
+  expect(removeEventBinding(designer, 1)).toBeNull()
+  expect(removeEventBinding(designer, 9)).toBeNull()
+  expect(isDanglingEvent({ code: 'CS1061', file: 'Login.Designer.cs' })).toBe(true)
+  expect(isDanglingEvent({ code: 'CS1061', file: 'Login.cs' })).toBe(false)
 })

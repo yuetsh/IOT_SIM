@@ -94,3 +94,17 @@ export function renameIdentifier(code: string, from: string, to: string): string
   }
   return out + code.slice(start).replace(word, to)
 }
+
+/** 删掉事件处理方法后 Designer.cs 里留下的绑定，编译时报 CS1061：“Form1”未包含“button1_DoubleClick”的定义 */
+export function isDanglingEvent(d: { code: string; file: string }): boolean {
+  return d.code === 'CS1061' && d.file.endsWith('.Designer.cs')
+}
+
+/** Designer.cs 的第 line 行（从 1 开始）是事件绑定（this.x.Event += new D(this.handler);）时去掉这一行；不是返回 null */
+export function removeEventBinding(designer: string, line: number): { text: string; handler: string } | null {
+  const lines = designer.split('\n')
+  const m = /^\s*this\.(?:[\p{L}\p{N}_]+\.)?[\p{L}\p{N}_]+\s*\+=\s*new\s+[\p{L}\p{N}_.]+\s*\(\s*this\.([\p{L}\p{N}_]+)\s*\)\s*;\s*$/u.exec(lines[line - 1] ?? '')
+  if (!m) return null
+  lines.splice(line - 1, 1)
+  return { text: lines.join('\n'), handler: m[1] }
+}
