@@ -8,8 +8,8 @@ export interface HandlerResult {
 
 /** 方法已经存在时只返回它的位置；否则插在窗体类的最后，格式与 VS 一致 */
 export function ensureHandler(code: string, className: string, handler: string, args: string): HandlerResult {
-  const existing = new RegExp(`void\\s+${handler}\\s*\\(`).exec(code)
-  if (existing) return { code, line: lineOf(code, existing.index) + 2 }
+  const existing = findHandler(code, handler)
+  if (existing >= 0) return { code, line: lineOf(code, existing) + 2 }
 
   const eol = code.includes('\r\n') ? '\r\n' : '\n'
   const close = classClosingBrace(code, className)
@@ -25,6 +25,27 @@ export function ensureHandler(code: string, className: string, handler: string, 
   const method = [...(hasMembers ? [''] : []), `${indent}private void ${handler}(object sender, ${args} e)`, `${indent}{`, body, `${indent}}`].join(eol)
   const next = `${before}${method}${eol}${code.slice(lineStart)}`
   return { code: next, line: lineOf(next, before.length) + (hasMembers ? 3 : 2) }
+}
+
+/** 代码里 void handler( 方法声明的位置，没有返回 -1；注释掉的、字符串里的不算 */
+export function findHandler(code: string, handler: string): number {
+  return new RegExp(`void\\s+${handler}\\s*\\(`).exec(blankLiterals(code))?.index ?? -1
+}
+
+/** 注释、字符串和字符换成等长的空格（换行保留），位置和行号不变 */
+function blankLiterals(code: string): string {
+  let out = ''
+  let i = 0
+  while (i < code.length) {
+    const skipped = skipLiteral(code, i)
+    if (skipped < 0) {
+      out += code[i++]
+      continue
+    }
+    out += code.slice(i, skipped).replace(/[^\n]/g, ' ')
+    i = skipped
+  }
+  return out
 }
 
 function lineOf(text: string, index: number) {

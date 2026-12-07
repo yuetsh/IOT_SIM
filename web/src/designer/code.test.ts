@@ -1,7 +1,7 @@
 /// <reference types="bun" />
 import { expect, test } from 'bun:test'
 import { resolve } from 'node:path'
-import { ensureHandler, isDanglingEvent, removeEventBinding } from './code'
+import { ensureHandler, findHandler, isDanglingEvent, removeEventBinding } from './code'
 
 const FORM1 = resolve(import.meta.dir, '../../../samples/p2-t1-LED显示屏/Form1.cs')
 
@@ -46,4 +46,14 @@ test('删掉事件绑定：只删指定的那一行，不是事件绑定的行�
   expect(removeEventBinding(designer, 9)).toBeNull()
   expect(isDanglingEvent({ code: 'CS1061', file: 'Login.Designer.cs' })).toBe(true)
   expect(isDanglingEvent({ code: 'CS1061', file: 'Login.cs' })).toBe(false)
+})
+
+test('查找事件处理方法：注释掉的、字符串里的不算', () => {
+  const code = 'class F\n{\n    // private void a_Click(object sender, EventArgs e)\n    /* void b_Click( */\n    string s = "void c_Click(";\n    private void d_Click(object sender, EventArgs e) { }\n}\n'
+  expect(findHandler(code, 'a_Click')).toBe(-1)
+  expect(findHandler(code, 'b_Click')).toBe(-1)
+  expect(findHandler(code, 'c_Click')).toBe(-1)
+  expect(findHandler(code, 'd_Click')).toBe(code.indexOf('void d_Click'))
+  // 注释掉的方法：双击事件时重新生成一个，而不是跳到注释上
+  expect(ensureHandler(code, 'F', 'a_Click', 'EventArgs').code).toContain('    private void a_Click(object sender, EventArgs e)\n    {')
 })

@@ -6,6 +6,7 @@ import { type ControlDef, FORM_DEF, NO_TRANSPARENT_BACK_COLOR, type PropDef, con
 import { type ChartModel, readChart } from './chart'
 import ChartDialog from './ChartDialog.vue'
 import type { DesignerDocument } from './document'
+import { findHandler } from './code'
 import { checkName, getEventHandler, getItems, getPropText, typeOf } from './edit'
 import { resourceNameOf } from './resources'
 import { COLOR_LABELS, NAMED_COLORS, hexToRgb, parseValue, rgb, type Value } from './values'
@@ -18,6 +19,8 @@ const props = defineProps<{
   resources?: { names: string[]; prefix: string }
   /** 窗体改名时检查新名字和工程里其他窗体、类有没有重名（没有问题返回 null） */
   checkFormName?: (name: string) => string | null
+  /** 窗体的代码文件（如 Form1.cs）：事件页把代码里找不到方法的绑定标红 */
+  codeText?: string
 }>()
 
 const emit = defineEmits<{
@@ -184,6 +187,13 @@ function setItemsFromText(text: string) {
 }
 
 const handlerOf = (event: string) => getEventHandler(props.doc, props.selected, event) ?? ''
+
+/** 绑定了方法，但代码里没有这个方法（删掉了或改了名）：编译会报 CS1061 */
+function missingHandler(event: string): boolean {
+  const handler = handlerOf(event)
+  return !!handler && props.codeText !== undefined && findHandler(props.codeText, handler) < 0
+}
+const MISSING_TITLE = '代码里没有这个方法，运行时会报错。点 → 重新生成方法；不要这个事件就把这一栏清空'
 
 function renameHandler(event: string, value: string) {
   const name = value.trim()
@@ -374,9 +384,16 @@ function renameHandler(event: string, value: string) {
         <label class="event-name" :title="`${event.name}：双击生成事件处理方法`" @dblclick="emit('openEvent', selected, event.name)">{{ event.label }}</label>
         <div class="editor">
           <span class="pair">
-            <input :value="handlerOf(event.name)" placeholder="（未绑定）" @change="renameHandler(event.name, ($event.target as HTMLInputElement).value)" />
+            <input
+              :value="handlerOf(event.name)"
+              placeholder="（未绑定）"
+              :class="{ missing: missingHandler(event.name) }"
+              :title="missingHandler(event.name) ? MISSING_TITLE : undefined"
+              @change="renameHandler(event.name, ($event.target as HTMLInputElement).value)"
+            />
             <NButton size="tiny" class="go" title="生成或跳到事件处理方法" @click="emit('openEvent', selected, event.name)">→</NButton>
           </span>
+          <span v-if="missingHandler(event.name)" class="error">代码里没有这个方法</span>
         </div>
       </div>
     </div>
@@ -524,5 +541,10 @@ function renameHandler(event: string, value: string) {
 
 .go {
   flex: none;
+}
+
+.editor input.missing:not([type='checkbox']) {
+  color: #dc2626;
+  border-color: #dc2626;
 }
 </style>

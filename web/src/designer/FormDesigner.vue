@@ -608,6 +608,7 @@ const noop = () => {}
       :selected="selected"
       :resources="resources"
       :check-form-name="checkFormName"
+      :code-text="codeText"
       @set-prop="onSetProp"
       @set-items="onSetItems"
       @rename="onRename"
